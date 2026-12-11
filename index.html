@@ -49,22 +49,26 @@ a.call:hover{background:var(--pri-dark)}
 .cta a.call{min-height:48px;padding:0 22px;font-size:16px}
 .treat{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--pri-soft);color:var(--pri-dark);font-size:13px;font-weight:600}
-.show-m{display:none}
+.show-m{display:none}.ml-short{display:none}
+.rtable td.c-vol{white-space:nowrap}
 /* 휴대폰: 표를 옆으로 밀지 않게 키워드마다 카드처럼 쌓음 */
 @media (max-width:640px){
   .hero .in{padding:24px 16px 64px}.hero h1{font-size:24px}.hero p{font-size:14px}
   .card{padding:16px}
   .big{font-size:30px}
+  /* 휴대폰도 PC와 같은 표로 보이되, 옆으로 밀지 않게 화면 폭에 맞춰 줄임 (긴 설명 글은 숨김) */
   .scroll table.rtable,.scroll table.stable{min-width:0}
-  .rtable thead{display:none}
-  .rtable tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:14px 0;border-top:1px solid #E8EDF3}
-  .rtable tbody tr:first-child{border-top:0}
-  .rtable td{border:0;padding:0;min-width:0}
-  .rtable td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--sub);margin-bottom:2px}
-  .rtable td.kw{grid-column:1/-1;order:0;font-size:15px}
-  .rtable td.c-vol{order:1}.rtable td.c-score{order:2}
-  .rtable td.c-map{order:3;grid-column:1/-1}.rtable td.c-blog{order:4;grid-column:1/-1}
-  .rtable td.c-full{grid-column:1/-1}
+  .rtable{table-layout:fixed;font-size:12px}
+  .rtable th,.rtable td{padding:8px 3px;word-break:keep-all;overflow-wrap:anywhere}
+  .rtable thead th{font-size:11px;line-height:1.3}
+  .rtable th:nth-child(1){width:29%}.rtable th:nth-child(2){width:23%}.rtable th:nth-child(3){width:16%}.rtable th:nth-child(4){width:23%}.rtable th:nth-child(5){width:9%}
+  .rtable td.c-vol .small{white-space:nowrap}
+  .rtable .ml-full{display:none}.rtable .ml-short{display:inline}
+  .card:has(.rtable){padding:14px 10px}
+  .rtable td.kw{min-width:0;font-size:13px}
+  .rtable .small{font-size:11px}
+  .rtable .rank{padding:1px 5px}
+  .rtable .hide-m{display:none}
   .rtable a{word-break:break-all}
   .stable .hide-m{display:none}.stable .show-m{display:block}
   .stable td,.stable th{padding:10px 4px}
@@ -90,8 +94,14 @@ td.kw{min-width:130px}
 .cand{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .cand ul{margin:6px 0 0;padding-left:18px}.cand li{margin:4px 0}
 button.mini{min-height:30px;padding:0 10px;font-size:13px;margin-left:6px}
-button.mini.rm{margin:6px 0 0;min-height:26px;padding:0 8px;font-size:12px;background:#fff;color:var(--sub);border:1px solid var(--line)}
-button.mini.rm:hover{color:var(--bad);border-color:var(--bad)}
+.kwhead b{display:block}
+label.rmchk{display:inline-flex;flex-direction:row;align-items:center;gap:3px;flex-shrink:0;white-space:nowrap;margin-top:2px;font-size:12px;color:var(--sub);cursor:pointer;font-weight:400}
+label.rmchk input{width:16px;height:16px;min-height:0;margin:0;padding:0;cursor:pointer}
+
+.rmbar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#FFF6E5;border:1px solid #F0D9A8;border-radius:8px;padding:8px 12px;margin-bottom:10px}
+.rmbar[hidden]{display:none}
+.rmbar .rmgo{background:var(--bad);border-color:var(--bad);color:#fff;margin-left:auto}
+.rmbar .rmclear{background:#fff;color:var(--sub);border:1px solid var(--line)}
 .rank{display:inline-block;font-weight:700;padding:2px 8px;border-radius:6px}
 .rank.good{background:#E3F4EA;color:var(--ok)}.rank.mid{background:#EAF1FC;color:#13448F}
 .rank.low{background:#F3F5F8;color:var(--ink)}.rank.none{background:#FBEFE8;color:var(--bad);font-weight:600}
@@ -131,7 +141,7 @@ function contentCell(c) {
   if (c.error) return '<span class="muted small">' + (/켜져 있지 않/.test(c.error) ? 'API 꺼짐' : '조회 실패') + '</span>';
   if (!c.firstRank) return '<span class="rank none">100위 밖</span>';
   let s = '<span class="rank ' + (c.firstRank <= 10 ? 'good' : c.firstRank <= 30 ? 'mid' : 'low') + '">' + c.firstRank + '위</span><div class="small">10위 안 ' + c.inTop10 + '건 · 100위 안 ' + c.count + '건</div>';
-  if (c.samples[0]) s += '<div class="small"><a href="' + esc(c.samples[0].link) + '" target="_blank" rel="noopener">' + esc(c.samples[0].title) + '</a></div>';
+  if (c.samples[0]) s += '<div class="small hide-m"><a href="' + esc(c.samples[0].link) + '" target="_blank" rel="noopener">' + esc(c.samples[0].title) + '</a></div>';
   return s;
 }
 // 블로그 칸: 내 블로그 순위를 크게, 다른 블로그의 병원 언급 글은 아래 작게
@@ -147,9 +157,9 @@ function blogCell(b) {
     if (rc.count && !b.own.firstRank) s += '<div class="small warn">최근 글 ' + rc.count + '건 발행 · 노출 안 됨</div>';
     else if (rc.count) s += '<div class="small">최근 글 ' + rc.count + '건 발행</div>';
     else s += '<div class="muted small">최근 이 키워드 글 없음</div>';
-    if (rc.lastDate) s += '<div class="muted small">마지막 ' + fmtDate(rc.lastDate) + ' · <a href="' + esc(rc.lastLink) + '" target="_blank" rel="noopener">' + esc(rc.lastTitle) + '</a></div>';
+    if (rc.lastDate) s += '<div class="muted small hide-m">마지막 ' + fmtDate(rc.lastDate) + ' · <a href="' + esc(rc.lastLink) + '" target="_blank" rel="noopener">' + esc(rc.lastTitle) + '</a></div>';
   }
-  return s + '<div class="muted small">' + other + '</div>';
+  return s + '<div class="muted small hide-m">' + other + '</div>';
 }
 function addBlog(id) {
   const cur = blogs.value.split(/[,\s]+/).filter(Boolean);
@@ -167,11 +177,12 @@ function addKeyword(k) {
   document.getElementById('f').requestSubmit();
 }
 // 분석 결과에서 키워드 빼기 → "뺄 키워드"에 넣고 다시 분석 (빈자리는 다음 키워드로 채움)
-function removeKeyword(k) {
+function removeKeywords(list) {
+  if (!list.length) return;
   const cur = listOf(exclude);
-  if (!cur.some((x) => sameKw(x, k))) cur.push(k);
+  list.forEach((k) => { if (!cur.some((x) => sameKw(x, k))) cur.push(k); });
   exclude.value = cur.join(', ');
-  keywords.value = listOf(keywords).filter((x) => !sameKw(x, k)).join(', ');
+  keywords.value = listOf(keywords).filter((x) => !list.some((k) => sameKw(x, k))).join(', ');
   document.querySelector('details.more').open = true;
   document.getElementById('f').requestSubmit();
 }
@@ -250,17 +261,17 @@ function render(d) {
   h += '</div>';
 
   if (d.results) {
-    h += '<div class="card"><h2>키워드별 순위</h2>' + (d.hasVolume ? '<p class="muted small">월간 조회량이 높은 순서입니다.</p>' : '') + '<div class="scroll"><table class="rtable"><thead><tr><th>키워드</th><th>월간 조회량<br><span class="muted">(PC+모바일)</span></th><th>지도 순위<br><span class="muted">(상위 5곳)</span></th><th>' + (d.myBlogs && d.myBlogs.length ? '내 블로그 순위' : '블로그 순위<br><span class="muted">(병원 언급 글)</span>') + '<br><span class="muted">(상위 100건)</span></th><th>점수</th></tr></thead><tbody>';
+    h += '<div class="card"><h2>키워드별 순위</h2>' + (d.hasVolume ? '<p class="muted small">월간 조회량이 높은 순서입니다. 분석에서 뺄 키워드는 체크한 뒤 "선택한 키워드 빼기"를 누르세요.</p>' : '') + '<div class="rmbar" hidden><span><b class="rmcount">0</b>개 선택</span><button type="button" class="mini rmgo">선택한 키워드 빼고 다시 분석</button><button type="button" class="mini rmclear">선택 취소</button></div><div class="scroll"><table class="rtable"><thead><tr><th>키워드</th><th>월간 조회량<br><span class="muted">(PC+모바일)</span></th><th>지도 순위<br><span class="muted">(상위 5곳)</span></th><th>' + (d.myBlogs && d.myBlogs.length ? '내 블로그 순위' : '블로그 순위<br><span class="muted">(병원 언급 글)</span>') + '<br><span class="muted">(상위 100건)</span></th><th>점수</th></tr></thead><tbody>';
     d.results.forEach((r) => {
       const vol = r.volume != null
-        ? '<b>' + n(r.volume) + '</b><div class="muted small">PC ' + n(r.volumePc) + ' · 모바일 ' + n(r.volumeMobile) + '</div>'
+        ? '<b>' + n(r.volume) + '</b><div class="muted small">PC ' + n(r.volumePc) + '</div><div class="muted small">모바일 ' + n(r.volumeMobile) + '</div>'
         : '<span class="muted">' + (d.hasVolume ? '-' : '키 필요') + '</span>';
-      const kwCell = '<td class="kw"><b>' + esc(r.keyword) + '</b><div class="muted small">' + esc(r.src || '') + '</div><button type="button" class="mini rm" data-rm="' + esc(r.keyword) + '" title="이 키워드를 분석에서 빼고 다시 분석">빼기</button></td><td class="c-vol" data-label="월간 조회량">' + vol + '</td>';
+      const kwCell = '<td class="kw"><div class="kwhead"><b>' + esc(r.keyword) + '</b><label class="rmchk" title="체크한 뒤 위의 \'선택한 키워드 빼고 다시 분석\'을 누르세요"><input type="checkbox" data-rm="' + esc(r.keyword) + '">빼기</label></div><div class="muted small">' + esc(r.src || '') + '</div></td><td class="c-vol" data-label="월간 조회량">' + vol + '</td>';
       if (r.error) { h += '<tr>' + kwCell + '<td colspan="3" class="bad c-full">' + esc(r.error) + '</td></tr>'; return; }
-      const mapLink = '<div class="small"><a href="https://map.naver.com/p/search/' + encodeURIComponent(r.keyword) + '" target="_blank" rel="noopener">네이버 지도에서 보기 ↗</a></div>';
+      const mapLink = '<div class="small"><a href="https://map.naver.com/p/search/' + encodeURIComponent(r.keyword) + '" target="_blank" rel="noopener"><span class="ml-full">네이버 지도에서 보기 ↗</span><span class="ml-short">지도 ↗</span></a></div>';
       const map = (r.localRank
         ? '<span class="rank ' + (r.localRank <= 3 ? 'good' : 'mid') + '">' + r.localRank + '위</span>'
-        : '<span class="rank none">5위 밖</span><div class="muted small">1~3위: ' + esc(r.localTop.slice(0, 3).join(', ')) + '</div>') + mapLink;
+        : '<span class="rank none">5위 밖</span><div class="muted small hide-m">1~3위: ' + esc(r.localTop.slice(0, 3).join(', ')) + '</div>') + mapLink;
       h += '<tr>' + kwCell + '<td class="c-map" data-label="지도 순위 (상위 5곳)">' + map + '</td><td class="c-blog" data-label="내 블로그 순위 (상위 100건)">' + blogCell(r.blog) + '</td><td class="c-score" data-label="점수"><b>' + r.score + '</b></td></tr>';
     });
     h += '</tbody></table></div><p class="muted small">지도 순위는 네이버 검색 API(지역검색)가 주는 상위 5곳 기준이라, 6위부터는 "5위 밖"으로 나옵니다. 앱 화면 순위와 다를 수 있습니다. 내 블로그 순위는 정확도순 블로그 검색 결과 100건 안에서 내 블로그 글이 처음 나오는 순위입니다. 점수는 지도 50 + 블로그 50점입니다.</p></div>';
@@ -280,7 +291,15 @@ function render(d) {
   out.innerHTML = h;
   out.querySelectorAll('button[data-blog]').forEach((b) => b.addEventListener('click', () => addBlog(b.dataset.blog)));
   out.querySelectorAll('button[data-kw]').forEach((b) => b.addEventListener('click', () => addKeyword(b.dataset.kw)));
-  out.querySelectorAll('button[data-rm]').forEach((b) => b.addEventListener('click', () => removeKeyword(b.dataset.rm)));
+  // 체크한 키워드를 한 번에 빼기
+  const bar = out.querySelector('.rmbar');
+  const checks = [...out.querySelectorAll('input[data-rm]')];
+  const upd = () => { const c = checks.filter((x) => x.checked).length; if (bar) { bar.hidden = !c; bar.querySelector('.rmcount').textContent = c; } };
+  checks.forEach((x) => x.addEventListener('change', upd));
+  if (bar) {
+    bar.querySelector('.rmgo').addEventListener('click', () => removeKeywords(checks.filter((x) => x.checked).map((x) => x.dataset.rm)));
+    bar.querySelector('.rmclear').addEventListener('click', () => { checks.forEach((x) => { x.checked = false; }); upd(); });
+  }
 }
 </script>
 </body>
