@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 병원 네이버 노출 분석</title>
+<style>
+:root{--ink:#16212B;--sub:#556270;--line:#DDE3EA;--bg:#F3F5F8;--card:#fff;--pri:#03A94D;--pri-dark:#027A38;--pri-soft:#E6F6EC;--ok:#146C43;--bad:#A4420F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.topbar{background:#fff;border-bottom:1px solid var(--line)}
+.topbar .in{max-width:960px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-weight:700;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.brand .dot{width:22px;height:22px;border-radius:6px;background:var(--pri);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.hero{background:linear-gradient(135deg,#03A94D 0%,#027A38 100%);color:#fff}
+.hero .in{max-width:960px;margin:0 auto;padding:36px 16px 72px}
+.hero h1{margin:0 0 8px;font-size:30px;letter-spacing:-.5px}
+.hero p{margin:0;opacity:.92;font-size:15px}
+body{min-height:100vh;display:flex;flex-direction:column}
+main{flex:1;width:100%;max-width:960px;margin:-48px auto 0;padding:0 16px 48px;display:flex;flex-direction:column;gap:16px}
+h1{margin:0;font-size:24px}h2{margin:0 0 12px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;box-shadow:0 8px 24px rgba(16,24,40,.08)}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600}
+input,textarea{font:inherit;min-height:44px;padding:8px 12px;border:1px solid #C3CCD6;border-radius:8px}
+input:focus{outline:2px solid var(--pri);outline-offset:0;border-color:var(--pri)}
+.wide{grid-column:1/-1}
+.mainrow{display:flex;gap:8px;flex-wrap:wrap}
+.mainrow input{flex:1;min-width:240px;min-height:52px;font-size:16px}
+.mainrow button{min-height:52px;font-size:16px}
+details.more{grid-column:1/-1;border-top:1px solid #E8EDF3;padding-top:10px}
+details.more summary{cursor:pointer;color:var(--sub);font-weight:600;min-height:32px;display:flex;align-items:center}
+details.more .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:8px}
+button{min-height:44px;padding:0 24px;border:0;border-radius:8px;background:var(--pri);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:hover{background:var(--pri-dark)}
+button:disabled{opacity:.6;cursor:wait}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.scores>div{background:#F7F9FB;border:1px solid #E8EDF3;border-radius:10px;padding:14px 16px}
+.scores>div:first-child{background:var(--pri-soft);border-color:#BFE6CD}
+.big{font-size:36px;font-weight:700}
+.loading{display:flex;align-items:center;gap:10px;color:var(--sub)}
+.spin{width:18px;height:18px;border:3px solid #CFE9D9;border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+a.call{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 16px;border-radius:999px;background:var(--pri);color:#fff;font-weight:700;text-decoration:none;white-space:nowrap}
+a.call:hover{background:var(--pri-dark)}
+.topbar a.call{min-height:36px;padding:0 14px;font-size:13px}
+.cta{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:var(--pri-soft);border-color:#BFE6CD}
+.cta b{font-size:17px}.cta p{margin:4px 0 0;color:var(--sub)}
+.cta a.call{min-height:48px;padding:0 22px;font-size:16px}
+.treat{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--pri-soft);color:var(--pri-dark);font-size:13px;font-weight:600}
+.show-m{display:none}
+/* 휴대폰: 표를 옆으로 밀지 않게 키워드마다 카드처럼 쌓음 */
+@media (max-width:640px){
+  .hero .in{padding:24px 16px 64px}.hero h1{font-size:24px}.hero p{font-size:14px}
+  .card{padding:16px}
+  .big{font-size:30px}
+  .scroll table.rtable,.scroll table.stable{min-width:0}
+  .rtable thead{display:none}
+  .rtable tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:14px 0;border-top:1px solid #E8EDF3}
+  .rtable tbody tr:first-child{border-top:0}
+  .rtable td{border:0;padding:0;min-width:0}
+  .rtable td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--sub);margin-bottom:2px}
+  .rtable td.kw{grid-column:1/-1;order:0;font-size:15px}
+  .rtable td.c-vol{order:1}.rtable td.c-score{order:2}
+  .rtable td.c-map{order:3;grid-column:1/-1}.rtable td.c-blog{order:4;grid-column:1/-1}
+  .rtable td.c-full{grid-column:1/-1}
+  .rtable a{word-break:break-all}
+  .stable .hide-m{display:none}.stable .show-m{display:block}
+  .stable td,.stable th{padding:10px 4px}
+  .cta{flex-direction:column;align-items:stretch;text-align:left}
+  .cta a.call{justify-content:center}
+  .topbar .brand{font-size:14px}
+}
+footer{border-top:1px solid var(--line);background:#fff}
+footer .in{max-width:960px;margin:0 auto;padding:20px 16px;color:var(--sub);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.muted{color:var(--sub)}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{padding:10px 8px;text-align:left;border-top:1px solid #E8EDF3;vertical-align:top}
+thead th{border-top:0;color:var(--sub);font-weight:500;font-size:13px}
+.scroll{overflow-x:auto}
+.ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}
+.note{background:#FFF6E5;border:1px solid #F0D9A8;border-radius:8px;padding:10px 12px;color:#5B4100}
+.err{background:#FDECEA;border:1px solid #F3B8B1;color:#8A1F11;border-radius:8px;padding:10px 12px}
+a{color:#13448F}
+.small{font-size:13px}.unit{font-size:16px;font-weight:600;margin-left:2px}
+ul.small{margin:8px 0 0;padding-left:18px}
+td.kw{min-width:130px}
+.warn{color:var(--bad);font-weight:600}
+.cand{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.cand ul{margin:6px 0 0;padding-left:18px}.cand li{margin:4px 0}
+button.mini{min-height:30px;padding:0 10px;font-size:13px;margin-left:6px}
+.rank{display:inline-block;font-weight:700;padding:2px 8px;border-radius:6px}
+.rank.good{background:#E3F4EA;color:var(--ok)}.rank.mid{background:#EAF1FC;color:#13448F}
+.rank.low{background:#F3F5F8;color:var(--ink)}.rank.none{background:#FBEFE8;color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="in"><div class="brand"><span class="dot" aria-hidden="true">N</span>우리 병원 네이버 노출 분석</div><a class="call" href="tel:010-6644-1538">관리 문의 010-6644-1538</a></div></div>
+<section class="hero"><div class="in">
+<h1>우리 병원 네이버 노출 분석</h1>
+<p>네이버 플레이스 링크만 넣으면, 조회량 높은 키워드별로 지도 순위와 우리 블로그 순위를 한눈에 보여드립니다.</p>
+</div></section>
+<main>
+<form id="f" class="card">
+<label class="wide" for="url">네이버 플레이스 링크 (또는 홈페이지)</label>
+<div class="wide mainrow"><input id="url" required placeholder="예: https://naver.me/xxxxxx"><button id="go" type="submit">분석하기</button></div>
+<details class="more"><summary>자세히 설정 (선택)</summary><div class="grid">
+<label>병원 이름 (자동 인식이 안 될 때)<input id="name"></label>
+<label>지역<input id="region" placeholder="예: 강남"></label>
+<label>진료과<input id="dept" placeholder="예: 피부과"></label>
+<label class="wide">내 블로그 주소 (플레이스에 등록된 블로그는 자동으로 찾음 · 여러 개면 쉼표)<input id="blogs" placeholder="네이버 블로그 주소 (예: blog.naver.com/myclinic) · 빼려면 -아이디 · 홈페이지 주소 아님"></label>
+<label class="wide">추가 키워드 (쉼표로 구분)<input id="keywords" placeholder="예: 강남 여드름, 강남역 레이저"></label>
+</div></details>
+</form>
+<div id="out" aria-live="polite"></div>
+<div class="card cta"><div><b>블로그·플레이스 관리 문의하기</b><p>노출이 약한 키워드, 블로그와 플레이스 관리로 올려드립니다. (주)온리뷰코퍼레이션</p></div><a class="call" href="tel:010-6644-1538">📞 010-6644-1538</a></div>
+</main>
+<footer><div class="in"><span>운영 (주)온리뷰코퍼레이션 · 블로그·플레이스 관리 문의 <a href="tel:010-6644-1538">010-6644-1538</a></span><span>네이버 검색 API · 검색광고 API 기준 분석 결과이며, 실제 화면 순위와 다를 수 있습니다.</span></div></footer>
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const out = document.getElementById('out');
+const rankText = (r) => (r ? r + '위' : '<span class="muted">노출 안 됨</span>');
+const n = (v) => Number(v || 0).toLocaleString('ko-KR');
+const fmtDate = (s) => (s && s.length === 8 ? s.slice(0, 4) + '.' + s.slice(4, 6) + '.' + s.slice(6) : '');
+function contentCell(c) {
+  if (!c) return '-';
+  if (c.error) return '<span class="muted small">' + (/켜져 있지 않/.test(c.error) ? 'API 꺼짐' : '조회 실패') + '</span>';
+  if (!c.firstRank) return '<span class="rank none">100위 밖</span>';
+  let s = '<span class="rank ' + (c.firstRank <= 10 ? 'good' : c.firstRank <= 30 ? 'mid' : 'low') + '">' + c.firstRank + '위</span><div class="small">10위 안 ' + c.inTop10 + '건 · 100위 안 ' + c.count + '건</div>';
+  if (c.samples[0]) s += '<div class="small"><a href="' + esc(c.samples[0].link) + '" target="_blank" rel="noopener">' + esc(c.samples[0].title) + '</a></div>';
+  return s;
+}
+// 블로그 칸: 내 블로그 순위를 크게, 다른 블로그의 병원 언급 글은 아래 작게
+function blogCell(b) {
+  if (!b) return '-';
+  if (b.error) return contentCell(b);
+  const m = b.mention;
+  const other = m && m.firstRank ? '다른 블로그 언급 ' + m.firstRank + '위 (100위 안 ' + m.count + '건)' : '다른 블로그 언급 없음';
+  if (!b.hasOwn) return contentCell(m);
+  let s = contentCell(b.own);
+  const rc = b.ownRecent;
+  if (rc) {
+    if (rc.count && !b.own.firstRank) s += '<div class="small warn">최근 글 ' + rc.count + '건 발행 · 노출 안 됨</div>';
+    else if (rc.count) s += '<div class="small">최근 글 ' + rc.count + '건 발행</div>';
+    else s += '<div class="muted small">최근 이 키워드 글 없음</div>';
+    if (rc.lastDate) s += '<div class="muted small">마지막 ' + fmtDate(rc.lastDate) + ' · <a href="' + esc(rc.lastLink) + '" target="_blank" rel="noopener">' + esc(rc.lastTitle) + '</a></div>';
+  }
+  return s + '<div class="muted small">' + other + '</div>';
+}
+function addBlog(id) {
+  const cur = blogs.value.split(/[,\s]+/).filter(Boolean);
+  if (!cur.includes(id)) cur.push(id);
+  blogs.value = cur.join(', ');
+  document.getElementById('f').requestSubmit();
+}
+function addKeyword(k) {
+  const cur = keywords.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+  if (!cur.includes(k)) cur.push(k);
+  keywords.value = cur.join(', ');
+  document.getElementById('f').requestSubmit();
+}
+
+// 병원 링크를 바꾸면 이전 병원 때 넣은 "자세히 설정" 값(지역·키워드·블로그 등)을 비움 (다른 병원 값이 섞이지 않게)
+url.addEventListener('input', () => {
+  ['name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { document.getElementById(k).value = ''; });
+});
+
+// 파일(index.html)을 직접 열면 분석 서버에 연결할 수 없음 → 안내
+const SERVED = /^https?:$/.test(location.protocol);
+if (!SERVED) {
+  out.innerHTML = '<div class="err">이 화면은 파일로 열려 있어서 분석할 수 없습니다. 프로젝트 폴더에서 <b>node server.js</b>를 실행한 뒤 브라우저에서 <a href="http://localhost:3000">http://localhost:3000</a> 을 열어주세요.</div>';
+}
+
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!SERVED) {
+    // 입력값을 그대로 들고 서버 주소로 이동 (서버 화면에서 자동으로 분석 시작)
+    const q = new URLSearchParams();
+    ['url', 'name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { const v = document.getElementById(k).value.trim(); if (v) q.set(k, v); });
+    const target = 'http://localhost:3000/?' + q.toString();
+    if (!window.open(target, '_blank')) location.href = target;
+    return;
+  }
+  const go = document.getElementById('go');
+  go.disabled = true; go.textContent = '분석 중...';
+  out.innerHTML = '<div class="card loading"><span class="spin" aria-hidden="true"></span>키워드 조회량과 지도·블로그 순위를 확인하고 있어요. 30초~1분 정도 걸립니다.</div>';
+  try {
+    const r = await fetch('/api/analyze', {
+      method: 'POST',
+      body: JSON.stringify({
+        url: url.value, name: name.value, region: region.value, dept: dept.value, keywords: keywords.value, blogs: blogs.value,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    render(d);
+  } catch (err) {
+    out.innerHTML = '<div class="err">' + esc(err.message) + '</div>';
+  } finally { go.disabled = false; go.textContent = '분석하기'; }
+});
+
+// 주소에 ?url=… 이 있으면 입력칸을 채우고 바로 분석 (파일 화면에서 넘어왔을 때)
+if (SERVED) {
+  const p = new URLSearchParams(location.search);
+  ['url', 'name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { if (p.get(k)) document.getElementById(k).value = p.get(k); });
+  if (['name', 'region', 'dept', 'blogs', 'keywords'].some((k) => p.get(k))) document.querySelector('details.more').open = true;
+  if (p.get('url')) document.getElementById('f').requestSubmit();
+}
+
+function render(d) {
+  const s = d.summary || {};
+  let h = '<div class="card"><h2>' + esc(d.name) + '</h2>';
+  const sub = [d.region, d.dept].filter(Boolean).join(' · ') + (d.myBlogs && d.myBlogs.length ? ' · 내 블로그: ' + d.myBlogs.join(', ') : '');
+  if (sub) h += '<p class="muted small" style="margin-top:-8px">' + esc(sub) + '</p>';
+  if (d.areas && d.areas.length) {
+    h += '<div class="treat"><span class="muted small">동네(지역 기반)</span> ' + d.areas.map((t) => '<span class="chip">' + esc(t) + '</span>').join('') + '<span class="muted small">+ 근처 동네(같은 구 병원이 지도에 나오는 곳)</span></div>';
+  }
+  if (d.treatments && d.treatments.length) {
+    h += '<div class="treat"><span class="muted small">홈페이지 진료과목</span> ' + d.treatments.map((t) => '<span class="chip">' + esc(t) + '</span>').join('') + '</div>';
+  }
+  h += '<div class="scores">';
+  h += '<div><div class="muted">종합 노출 점수</div><div class="big">' + (d.exposureScore ?? '-') + '</div><div class="muted small">' + esc(d.scoreBasis || '') + '</div></div>';
+  h += '<div><div class="muted">지도 5위 안 키워드</div><div class="big">' + (s.mapTop5 ?? '-') + '<span class="unit">/ ' + (s.keywords ?? '-') + '</span></div></div>';
+  h += '<div><div class="muted">' + esc(s.blogBasis === '내 블로그' ? '내 블로그 10위 안 키워드' : '블로그 10위 안 키워드 (언급 글)') + '</div><div class="big">' + (s.blogTop10 ?? '-') + '<span class="unit">/ ' + (s.keywords ?? '-') + '</span></div><div class="muted small">100위 안: ' + (s.blogTop100 ?? '-') + '개</div></div>';
+  h += '</div>';
+  d.notes.forEach((x) => { h += '<p class="note">' + esc(x) + '</p>'; });
+  if (d.blogCandidates && d.blogCandidates.length) {
+    h += '<div class="cand"><b>내 블로그 후보</b> <span class="muted small">이름이 병원 블로그처럼 보이는 블로그입니다. 병원이 운영하는 블로그면 추가하세요.</span><ul>';
+    d.blogCandidates.forEach((c) => {
+      h += '<li><a href="https://blog.naver.com/' + esc(c.id) + '" target="_blank" rel="noopener">' + esc(c.name) + '</a> <span class="muted small">(' + esc(c.id) + ' · 키워드 검색 결과에서 글 ' + c.hits + '건 발견)</span> <button type="button" class="mini" data-blog="' + esc(c.id) + '">내 블로그로 추가</button></li>';
+    });
+    h += '</ul></div>';
+  }
+  h += '</div>';
+
+  if (d.results) {
+    h += '<div class="card"><h2>키워드별 순위</h2>' + (d.hasVolume ? '<p class="muted small">월간 조회량이 높은 순서입니다.</p>' : '') + '<div class="scroll"><table class="rtable"><thead><tr><th>키워드</th><th>월간 조회량<br><span class="muted">(PC+모바일)</span></th><th>지도 순위<br><span class="muted">(상위 5곳)</span></th><th>' + (d.myBlogs && d.myBlogs.length ? '내 블로그 순위' : '블로그 순위<br><span class="muted">(병원 언급 글)</span>') + '<br><span class="muted">(상위 100건)</span></th><th>점수</th></tr></thead><tbody>';
+    d.results.forEach((r) => {
+      const vol = r.volume != null
+        ? '<b>' + n(r.volume) + '</b><div class="muted small">PC ' + n(r.volumePc) + ' · 모바일 ' + n(r.volumeMobile) + '</div>'
+        : '<span class="muted">' + (d.hasVolume ? '-' : '키 필요') + '</span>';
+      const kwCell = '<td class="kw"><b>' + esc(r.keyword) + '</b><div class="muted small">' + esc(r.src || '') + '</div></td><td class="c-vol" data-label="월간 조회량">' + vol + '</td>';
+      if (r.error) { h += '<tr>' + kwCell + '<td colspan="3" class="bad c-full">' + esc(r.error) + '</td></tr>'; return; }
+      const mapLink = '<div class="small"><a href="https://map.naver.com/p/search/' + encodeURIComponent(r.keyword) + '" target="_blank" rel="noopener">네이버 지도에서 보기 ↗</a></div>';
+      const map = (r.localRank
+        ? '<span class="rank ' + (r.localRank <= 3 ? 'good' : 'mid') + '">' + r.localRank + '위</span>'
+        : '<span class="rank none">5위 밖</span><div class="muted small">1~3위: ' + esc(r.localTop.slice(0, 3).join(', ')) + '</div>') + mapLink;
+      h += '<tr>' + kwCell + '<td class="c-map" data-label="지도 순위 (상위 5곳)">' + map + '</td><td class="c-blog" data-label="내 블로그 순위 (상위 100건)">' + blogCell(r.blog) + '</td><td class="c-score" data-label="점수"><b>' + r.score + '</b></td></tr>';
+    });
+    h += '</tbody></table></div><p class="muted small">지도 순위는 네이버 검색 API(지역검색)가 주는 상위 5곳 기준이라, 6위부터는 "5위 밖"으로 나옵니다. 앱 화면 순위와 다를 수 있습니다. 내 블로그 순위는 정확도순 블로그 검색 결과 100건 안에서 내 블로그 글이 처음 나오는 순위입니다. 점수는 지도 50 + 블로그 50점입니다.</p></div>';
+  }
+
+  // 조회량 높은 키워드 목록 (검색광고 API 연관 키워드, 지역명 포함)
+  if (d.suggestions && d.suggestions.length) {
+    const analyzed = new Set((d.keywords || []).map((k) => k.replace(/\s+/g, '').toUpperCase()));
+    h += '<div class="card"><h2>조회량 높은 키워드</h2><p class="muted small">' + esc(d.region || '') + ' 지역 연관 키워드를 월간 조회량 순으로 보여줍니다. "분석 추가"를 누르면 그 키워드까지 넣어 다시 분석합니다.</p><div class="scroll"><table class="stable"><thead><tr><th class="hide-m">#</th><th>키워드</th><th>월간 조회량</th><th class="hide-m">PC</th><th class="hide-m">모바일</th><th></th></tr></thead><tbody>';
+    d.suggestions.forEach((s, i) => {
+      const done = analyzed.has(s.keyword.replace(/\s+/g, '').toUpperCase());
+      h += '<tr><td class="muted hide-m">' + (i + 1) + '</td><td><b>' + esc(s.keyword) + '</b><div class="muted small">' + esc(s.src) + '</div></td><td><b>' + n(s.total) + '</b><div class="muted small show-m">PC ' + n(s.pc) + ' · 모바일 ' + n(s.mobile) + '</div></td><td class="hide-m">' + n(s.pc) + '</td><td class="hide-m">' + n(s.mobile) + '</td><td>' + (done ? '<span class="muted small">분석함</span>' : '<button type="button" class="mini" data-kw="' + esc(s.keyword) + '">분석 추가</button>') + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+  }
+  out.innerHTML = h;
+  out.querySelectorAll('button[data-blog]').forEach((b) => b.addEventListener('click', () => addBlog(b.dataset.blog)));
+  out.querySelectorAll('button[data-kw]').forEach((b) => b.addEventListener('click', () => addKeyword(b.dataset.kw)));
+}
+</script>
+</body>
+</html>

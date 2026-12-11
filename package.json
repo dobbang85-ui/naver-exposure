@@ -1,0 +1,13 @@
+{
+  "name": "naver-exposure",
+  "version": "1.0.0",
+  "private": true,
+  "description": "우리 병원 네이버 노출 분석 — (주)온리뷰코퍼레이션",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
