@@ -714,7 +714,9 @@ async function analyze(body) {
   }
   const MAX_KW = Number(process.env.MAX_KEYWORDS || 15); // 분석 키워드 수
   const kw = new Map(); // 공백 제거한 형태로 중복 제거
-  const add = (k, src) => { k = String(k || '').trim(); const key = k.replace(/\s+/g, '').toUpperCase(); if (k && !kw.has(key)) kw.set(key, { keyword: k, src }); };
+  // 사용자가 "빼기"로 뺀 키워드 (자동으로 들어간 키워드도 분석에서 뺌, 빈자리는 다음 키워드로 채움)
+  const excludeKeys = new Set(String(body.exclude || '').split(/[,\n]/).map((s) => s.replace(/\s+/g, '').toUpperCase()).filter(Boolean));
+  const add = (k, src) => { k = String(k || '').trim(); const key = k.replace(/\s+/g, '').toUpperCase(); if (k && !kw.has(key) && !excludeKeys.has(key)) kw.set(key, { keyword: k, src }); };
   const userKw = String(body.keywords || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   userKw.forEach((k) => add(k, '직접 입력'));
   // 홈페이지 메뉴에서 진료과목 읽기 → "지역+진료과목"(예: 광주인공관절, 광주지방흡입)을 씨앗 키워드로
@@ -901,7 +903,7 @@ async function analyze(body) {
     }
     results = [];
     // 분석할 순서: 고른 키워드 → (다른 병원 이름이라 뺀 만큼) 조회량 순 다음 키워드
-    const queue = [...keywordInfo, ...pool.filter((v) => !kw.has(v.keyword.replace(/\s+/g, '').toUpperCase()))];
+    const queue = [...keywordInfo, ...pool.filter((v) => !kw.has(v.keyword.replace(/\s+/g, '').toUpperCase()) && !excludeKeys.has(v.keyword.replace(/\s+/g, '').toUpperCase()))];
     const protectedKeys = new Set(seeds.map((s) => s.replace(/\s+/g, '').toUpperCase())); // 지역+진료과·플레이스 대표키워드·직접 입력은 항상 분석
     const skipped = [];
     const runOne = async (k, src) => {
@@ -965,7 +967,10 @@ async function analyze(body) {
   } else {
     notes.push('내 블로그를 찾지 못해, 블로그 순위는 병원 이름이 들어간 다른 블로그 글 기준입니다. "내 블로그" 칸에 블로그 주소를 넣으면 내 블로그 글의 순위를 봅니다.');
   }
+  const excludedList = String(body.exclude || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+  if (excludedList.length) notes.push(`직접 뺀 키워드(${excludedList.join(', ')})는 분석하지 않고, 빈자리는 다음으로 조회량 높은 키워드로 채웠습니다.`);
   return {
+    excluded: excludedList,
     name, placeId, region, dept, notes, keywords, placeKeywords, summary, myBlogs: [...myBlogs], blogCandidates,
     hasVolume: !!volumes, suggestions, homepage, treatments: treatments.map((t) => t.label), areas: [district, dong].filter(Boolean),
     scoreBasis: weighted.length ? '검색량 가중 평균' : '키워드 단순 평균',
@@ -985,7 +990,7 @@ const hits = new Map(); // IP → [시각들]
 let day = { date: '', count: 0 };
 let running = 0;
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
-const cacheKey = (b) => JSON.stringify(['url', 'name', 'region', 'dept', 'blogs', 'keywords'].map((k) => String(b[k] || '').trim()));
+const cacheKey = (b) => JSON.stringify(['url', 'name', 'region', 'dept', 'blogs', 'keywords', 'exclude'].map((k) => String(b[k] || '').trim()));
 
 async function guardedAnalyze(body, ip) {
   const key = cacheKey(body);

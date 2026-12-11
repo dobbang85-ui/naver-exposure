@@ -90,6 +90,8 @@ td.kw{min-width:130px}
 .cand{margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .cand ul{margin:6px 0 0;padding-left:18px}.cand li{margin:4px 0}
 button.mini{min-height:30px;padding:0 10px;font-size:13px;margin-left:6px}
+button.mini.rm{margin:6px 0 0;min-height:26px;padding:0 8px;font-size:12px;background:#fff;color:var(--sub);border:1px solid var(--line)}
+button.mini.rm:hover{color:var(--bad);border-color:var(--bad)}
 .rank{display:inline-block;font-weight:700;padding:2px 8px;border-radius:6px}
 .rank.good{background:#E3F4EA;color:var(--ok)}.rank.mid{background:#EAF1FC;color:#13448F}
 .rank.low{background:#F3F5F8;color:var(--ink)}.rank.none{background:#FBEFE8;color:var(--bad);font-weight:600}
@@ -111,6 +113,7 @@ button.mini{min-height:30px;padding:0 10px;font-size:13px;margin-left:6px}
 <label>진료과<input id="dept" placeholder="예: 피부과"></label>
 <label class="wide">내 블로그 주소 (플레이스에 등록된 블로그는 자동으로 찾음 · 여러 개면 쉼표)<input id="blogs" placeholder="네이버 블로그 주소 (예: blog.naver.com/myclinic) · 빼려면 -아이디 · 홈페이지 주소 아님"></label>
 <label class="wide">추가 키워드 (쉼표로 구분)<input id="keywords" placeholder="예: 강남 여드름, 강남역 레이저"></label>
+<label class="wide">뺄 키워드 (쉼표로 구분 · 결과 표의 "빼기"를 누르면 자동으로 들어감)<input id="exclude" placeholder="예: 광주눈밑지방재배치, 광주쌍수"></label>
 </div></details>
 </form>
 <div id="out" aria-live="polite"></div>
@@ -154,16 +157,28 @@ function addBlog(id) {
   blogs.value = cur.join(', ');
   document.getElementById('f').requestSubmit();
 }
+const listOf = (el) => el.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+const sameKw = (a, b) => a.replace(/\s+/g, '').toUpperCase() === b.replace(/\s+/g, '').toUpperCase();
 function addKeyword(k) {
-  const cur = keywords.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
-  if (!cur.includes(k)) cur.push(k);
+  const cur = listOf(keywords);
+  if (!cur.some((x) => sameKw(x, k))) cur.push(k);
   keywords.value = cur.join(', ');
+  exclude.value = listOf(exclude).filter((x) => !sameKw(x, k)).join(', '); // 뺐던 키워드를 다시 넣는 경우
+  document.getElementById('f').requestSubmit();
+}
+// 분석 결과에서 키워드 빼기 → "뺄 키워드"에 넣고 다시 분석 (빈자리는 다음 키워드로 채움)
+function removeKeyword(k) {
+  const cur = listOf(exclude);
+  if (!cur.some((x) => sameKw(x, k))) cur.push(k);
+  exclude.value = cur.join(', ');
+  keywords.value = listOf(keywords).filter((x) => !sameKw(x, k)).join(', ');
+  document.querySelector('details.more').open = true;
   document.getElementById('f').requestSubmit();
 }
 
 // 병원 링크를 바꾸면 이전 병원 때 넣은 "자세히 설정" 값(지역·키워드·블로그 등)을 비움 (다른 병원 값이 섞이지 않게)
 url.addEventListener('input', () => {
-  ['name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { document.getElementById(k).value = ''; });
+  ['name', 'region', 'dept', 'blogs', 'keywords', 'exclude'].forEach((k) => { document.getElementById(k).value = ''; });
 });
 
 // 파일(index.html)을 직접 열면 분석 서버에 연결할 수 없음 → 안내
@@ -177,7 +192,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   if (!SERVED) {
     // 입력값을 그대로 들고 서버 주소로 이동 (서버 화면에서 자동으로 분석 시작)
     const q = new URLSearchParams();
-    ['url', 'name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { const v = document.getElementById(k).value.trim(); if (v) q.set(k, v); });
+    ['url', 'name', 'region', 'dept', 'blogs', 'keywords', 'exclude'].forEach((k) => { const v = document.getElementById(k).value.trim(); if (v) q.set(k, v); });
     const target = 'http://localhost:3000/?' + q.toString();
     if (!window.open(target, '_blank')) location.href = target;
     return;
@@ -189,7 +204,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
     const r = await fetch('/api/analyze', {
       method: 'POST',
       body: JSON.stringify({
-        url: url.value, name: name.value, region: region.value, dept: dept.value, keywords: keywords.value, blogs: blogs.value,
+        url: url.value, name: name.value, region: region.value, dept: dept.value, keywords: keywords.value, blogs: blogs.value, exclude: exclude.value,
       }),
     });
     const d = await r.json();
@@ -203,8 +218,8 @@ document.getElementById('f').addEventListener('submit', async (e) => {
 // 주소에 ?url=… 이 있으면 입력칸을 채우고 바로 분석 (파일 화면에서 넘어왔을 때)
 if (SERVED) {
   const p = new URLSearchParams(location.search);
-  ['url', 'name', 'region', 'dept', 'blogs', 'keywords'].forEach((k) => { if (p.get(k)) document.getElementById(k).value = p.get(k); });
-  if (['name', 'region', 'dept', 'blogs', 'keywords'].some((k) => p.get(k))) document.querySelector('details.more').open = true;
+  ['url', 'name', 'region', 'dept', 'blogs', 'keywords', 'exclude'].forEach((k) => { if (p.get(k)) document.getElementById(k).value = p.get(k); });
+  if (['name', 'region', 'dept', 'blogs', 'keywords', 'exclude'].some((k) => p.get(k))) document.querySelector('details.more').open = true;
   if (p.get('url')) document.getElementById('f').requestSubmit();
 }
 
@@ -240,7 +255,7 @@ function render(d) {
       const vol = r.volume != null
         ? '<b>' + n(r.volume) + '</b><div class="muted small">PC ' + n(r.volumePc) + ' · 모바일 ' + n(r.volumeMobile) + '</div>'
         : '<span class="muted">' + (d.hasVolume ? '-' : '키 필요') + '</span>';
-      const kwCell = '<td class="kw"><b>' + esc(r.keyword) + '</b><div class="muted small">' + esc(r.src || '') + '</div></td><td class="c-vol" data-label="월간 조회량">' + vol + '</td>';
+      const kwCell = '<td class="kw"><b>' + esc(r.keyword) + '</b><div class="muted small">' + esc(r.src || '') + '</div><button type="button" class="mini rm" data-rm="' + esc(r.keyword) + '" title="이 키워드를 분석에서 빼고 다시 분석">빼기</button></td><td class="c-vol" data-label="월간 조회량">' + vol + '</td>';
       if (r.error) { h += '<tr>' + kwCell + '<td colspan="3" class="bad c-full">' + esc(r.error) + '</td></tr>'; return; }
       const mapLink = '<div class="small"><a href="https://map.naver.com/p/search/' + encodeURIComponent(r.keyword) + '" target="_blank" rel="noopener">네이버 지도에서 보기 ↗</a></div>';
       const map = (r.localRank
@@ -254,16 +269,18 @@ function render(d) {
   // 조회량 높은 키워드 목록 (검색광고 API 연관 키워드, 지역명 포함)
   if (d.suggestions && d.suggestions.length) {
     const analyzed = new Set((d.keywords || []).map((k) => k.replace(/\s+/g, '').toUpperCase()));
+    const removed = new Set((d.excluded || []).map((k) => k.replace(/\s+/g, '').toUpperCase()));
     h += '<div class="card"><h2>조회량 높은 키워드</h2><p class="muted small">' + esc(d.region || '') + ' 지역 연관 키워드를 월간 조회량 순으로 보여줍니다. "분석 추가"를 누르면 그 키워드까지 넣어 다시 분석합니다.</p><div class="scroll"><table class="stable"><thead><tr><th class="hide-m">#</th><th>키워드</th><th>월간 조회량</th><th class="hide-m">PC</th><th class="hide-m">모바일</th><th></th></tr></thead><tbody>';
     d.suggestions.forEach((s, i) => {
       const done = analyzed.has(s.keyword.replace(/\s+/g, '').toUpperCase());
-      h += '<tr><td class="muted hide-m">' + (i + 1) + '</td><td><b>' + esc(s.keyword) + '</b><div class="muted small">' + esc(s.src) + '</div></td><td><b>' + n(s.total) + '</b><div class="muted small show-m">PC ' + n(s.pc) + ' · 모바일 ' + n(s.mobile) + '</div></td><td class="hide-m">' + n(s.pc) + '</td><td class="hide-m">' + n(s.mobile) + '</td><td>' + (done ? '<span class="muted small">분석함</span>' : '<button type="button" class="mini" data-kw="' + esc(s.keyword) + '">분석 추가</button>') + '</td></tr>';
+      h += '<tr><td class="muted hide-m">' + (i + 1) + '</td><td><b>' + esc(s.keyword) + '</b><div class="muted small">' + esc(s.src) + '</div></td><td><b>' + n(s.total) + '</b><div class="muted small show-m">PC ' + n(s.pc) + ' · 모바일 ' + n(s.mobile) + '</div></td><td class="hide-m">' + n(s.pc) + '</td><td class="hide-m">' + n(s.mobile) + '</td><td>' + (done ? '<span class="muted small">분석함</span>' : '<button type="button" class="mini" data-kw="' + esc(s.keyword) + '">' + (removed.has(s.keyword.replace(/\s+/g, '').toUpperCase()) ? '다시 넣기' : '분석 추가') + '</button>') + '</td></tr>';
     });
     h += '</tbody></table></div></div>';
   }
   out.innerHTML = h;
   out.querySelectorAll('button[data-blog]').forEach((b) => b.addEventListener('click', () => addBlog(b.dataset.blog)));
   out.querySelectorAll('button[data-kw]').forEach((b) => b.addEventListener('click', () => addKeyword(b.dataset.kw)));
+  out.querySelectorAll('button[data-rm]').forEach((b) => b.addEventListener('click', () => removeKeyword(b.dataset.rm)));
 }
 </script>
 </body>
