@@ -347,6 +347,7 @@ function deptOf(dept = '') {
 //  - 주력: 홈페이지 시술 메뉴 + 플레이스 대표키워드 + 플레이스 업종. 홈페이지 시술 메뉴가 없으면 업종의 일반 시술 단어도 주력
 //  - 보조: 홈페이지에 있는 다른 진료과(종합병원의 내과·산부인과 등), 홈페이지에 없는 업종 일반 시술(성형외과의 쌍수 등)
 //  - 제외: 다른 진료과, 지역+진료과 사이에 시술이 아닌 말이 낀 다른 병원 이름(광주에덴산부인과 등), 다른 동네
+const SPECIALTY = ['시험관', '난임', '인공수정', '라식', '라섹', '스마일라식', '렌즈삽입', '양악', '윤곽', '사각턱', '광대', '모발이식', '인공관절', '관절경'];
 const BROAD = ['성형', '수술', '치료', '관리', '클리닉', '센터', '시술', '지방', '피부', '얼굴', '바디'];
 // 두 지점(경도, 위도) 사이 거리 km
 const NEAR_KM = Number(process.env.NEAR_KM || 7);
@@ -382,18 +383,38 @@ function makeRelevance({ region = '', district = '', dept = '', extra = [], dept
   // 홈페이지 시술 메뉴 → 단어 (예: 가슴확대 → 가슴확대·가슴, 엉덩이성형 → 엉덩이, 기미토닝 → 기미·토닝)
   if (!ALL_TERMS) ALL_TERMS = [...new Set(Object.values(DEPTS).flatMap((d) => d.terms))].filter((t) => t.length >= 2);
   const treatTokens = [];
+  // 메뉴 이름 안에 들어 있는 시술 종류 단어 (예: "벨로디2 리프팅" 안의 "리프팅")
+  //  → 그 단어만 있는 키워드(광주리프팅)는 인정하지만, 다른 말이 붙은 다른 시술(광주실리프팅·광주온다리프팅)은 인정하지 않음
+  const catOnly = new Set();
   for (const t of treatments) {
     const c = norm(t);
     treatTokens.push(c);
     const base = c.replace(TREAT_END_RE, '');
     if (base.length >= 2 && !BROAD.includes(base)) treatTokens.push(base);
-    for (const v of ALL_TERMS) if (c.includes(norm(v)) && !BROAD.includes(v)) treatTokens.push(norm(v));
+    for (const v of ALL_TERMS) if (c.includes(norm(v)) && !BROAD.includes(v) && c !== norm(v)) { treatTokens.push(norm(v)); catOnly.add(norm(v)); }
   }
+  for (const t of treatments) { const c = norm(t); catOnly.delete(c); catOnly.delete(c.replace(TREAT_END_RE, '')); } // 메뉴 이름 자체이면 넓게 인정
   const extraTokens = extra.map((k) => strip2(norm(k))).filter((s) => s.length >= 2);
   // 홈페이지에 시술 메뉴가 자세히(8개 이상) 있으면 업종 일반 시술 중 메뉴에 없는 것(성형외과의 쌍수 등)은 'extra'(뒤로 미룸)
-  const detailedMenu = treatments.length >= 8;
-  const genericMain = mainKey ? DEPTS[mainKey].terms.map(norm) : [];
+  //  홈페이지 메뉴를 못 읽었어도 대표키워드에 시술이 2개 이상 있으면(지방흡입·지방이식·액취증 등) 그 시술이 주력이고,
+  //  업종 일반 시술(성형외과의 쌍수·코성형·눈밑지방재배치 등)은 뒤로 미룸
+  const detailedMenu = treatments.length >= 8 || (treatments.length < 3 && extra.map((k) => strip2(norm(k))).filter((s) => s.length >= 2).length >= 2);
+  // 모든 병원이 하지는 않는 전문 진료(시험관·라식·양악 등)는 홈페이지 메뉴나 대표키워드에 있을 때만 인정
+  const genericMain = mainKey ? DEPTS[mainKey].terms.map(norm).filter((t) => !SPECIALTY.includes(t)) : [];
   const mainTerms = new Set([...treatTokens, ...extraTokens, ...(detailedMenu ? [] : genericMain)].filter((s) => s.length >= 2));
+  // 대표키워드·업종 일반 단어로도 들어 있으면 넓게 인정
+  for (const t of [...extraTokens, ...(detailedMenu ? [] : genericMain)]) catOnly.delete(t);
+  // 시술 종류 단어 하나가 붙은 말 조각이 메뉴와 맞는지: 그 단어만 있거나, 앞에 붙은 말도 메뉴 단어일 때만 (복부+리프팅 O, 실+리프팅 X)
+  const fullTerms = [...mainTerms].filter((t) => !catOnly.has(t));
+  const matchTerm = (ch, t) => {
+    if (catOnly.has(t)) {
+      if (ch === t) return true;
+      if (!ch.includes(t)) return t.length >= 3 && t.includes(ch) && ch.length >= 2 && !BROAD.includes(ch);
+      const rest = ch.split(t).filter(Boolean);
+      return rest.every((r) => fullTerms.some((f) => f !== t && (r === f || r.includes(f) || (f.length >= 3 && f.includes(r) && r.length >= 2))));
+    }
+    return ch.includes(t) || (t.length >= 3 && t.includes(ch) && ch.length >= 2 && !BROAD.includes(ch));
+  };
   // 다른 진료과에서 빌려온 메뉴(예: 안과 홈페이지의 "보톡스")는 주력이 아님:
   //  메뉴 이름 그대로(광주보톡스)만 맨 뒤에(extra), 앞뒤에 다른 말이 붙은 것(광주턱보톡스·승모근보톡스)은 뺌
   const mainKeys = [...new Set(mainNames.map((n) => deptOf(n)).filter(Boolean))];
@@ -438,7 +459,9 @@ function makeRelevance({ region = '', district = '', dept = '', extra = [], dept
     for (const ch of chunks) {
       if (borrowed.includes(ch)) { hasTreat = true; tier = 'extra'; continue; }
       // (메뉴 이름의 일부만 같은 경우도 인정하되, "성형"·"치료"처럼 너무 넓은 말은 제외: 안성형 → 광주성형 X)
-      const inMain = [...mainTerms].some((t) => ch.includes(t) || (t.length >= 3 && t.includes(ch) && ch.length >= 2 && !BROAD.includes(ch)));
+      const inMain = [...mainTerms].some((t) => matchTerm(ch, t)) && !(
+        // 메뉴 단어를 품고 있어도, 종류 단어 앞에 메뉴에 없는 말이 붙으면(실리프팅) 다른 시술
+        [...catOnly].some((c) => ch.includes(c) && ch !== c && !matchTerm(ch, c)) && !fullTerms.some((f) => !catOnly.has(f) && ch.includes(f) && f.length >= 3));
       if (inMain) { hasTreat = true; continue; }
       if (borrowed.some((b) => ch.includes(b))) return null;
       if ([...subTermSet].some((t) => ch.includes(t))) { hasTreat = true; if (RANK.sub > RANK[tier]) tier = 'sub'; continue; }
@@ -678,6 +701,17 @@ async function analyze(body) {
   //  - 검색광고 키가 있으면: 지역+진료과·플레이스 대표키워드·직접 입력을 씨앗으로 연관 키워드와 월간 조회량을 받아,
   //    지역명이 들어간 키워드 중 조회량 높은 순으로 고름 (직접 입력한 키워드는 항상 포함)
   //  - 키가 없으면: 직접 입력 → 지역+진료과 → 플레이스 대표키워드 → 구+진료과
+  // 지역 이름이 없는 대표키워드(지방흡입·액취증 등)는 지역을 붙여서 씀 (광주지방흡입). 동네 이름이 있으면(상무지구성형외과) 그대로
+  //  단, 진료와 상관없는 말(보훈위탁병원 등 '병원'으로 끝나는 기관 이름)은 붙이지 않음
+  if (region && placeKeywords.length) {
+    const areaRe = /[가-힣]{2,5}\d*(동|지구|역|읍|면|구|군|시)(?=[가-힣])/;
+    placeKeywords = [...new Set(placeKeywords.map((k) => {
+      const n = norm(k);
+      const hasPlace = [region, district, district && district.replace(/[구군시]$/, ''), dong].some((a) => a && a.length >= 2 && n.includes(norm(a))) || areaRe.test(n);
+      if (hasPlace || /(위탁병원|지정병원|협력병원)$/.test(n)) return k;
+      return region + k.replace(/\s+/g, '');
+    }))];
+  }
   const MAX_KW = Number(process.env.MAX_KEYWORDS || 15); // 분석 키워드 수
   const kw = new Map(); // 공백 제거한 형태로 중복 제거
   const add = (k, src) => { k = String(k || '').trim(); const key = k.replace(/\s+/g, '').toUpperCase(); if (k && !kw.has(key)) kw.set(key, { keyword: k, src }); };
@@ -784,7 +818,7 @@ async function analyze(body) {
           // 지역(광주)이나 동네(광산·운남동·수완지구 등) 이름이 들어간 것만
           if (!fixed && (!r || (!inRegion && !r.local))) { if (inRegion || (r && r.local)) offTopic++; return null; }
           // 플레이스 대표키워드라도 지역·동네 이름이 없으면(예: 보훈위탁병원) 전국 검색이라 지도·블로그 노출 분석에 의미가 없어 뺌 (직접 입력은 유지)
-          if (fixed && !userKeys.has(v.keyword.replace(/\s+/g, '').toUpperCase()) && !inRegion && !(r && r.local)) { noRegion.push(v.keyword); return null; }
+          if (fixed && !userKeys.has(v.keyword.replace(/\s+/g, '').toUpperCase()) && !inRegion && !(r && r.local) && !/[가-힣]{2,5}\d*(동|지구|역|읍|면|구)(?=[가-힣])/.test(norm(v.keyword))) { noRegion.push(v.keyword); return null; }
           return { ...v, tier: fixed ? 'main' : r.tier, local: !!(r && r.local), newAreas: r ? r.newAreas : [] };
         })
         .filter(Boolean)
@@ -814,7 +848,9 @@ async function analyze(body) {
       // 플레이스 대표키워드(병원이 직접 등록한 키워드)는 조회량이 작아도 항상 맨 앞에 (지역 없는 것·조회량 10 이하는 위에서 이미 뺌)
       const placeKeys = new Set(placeKeywords.map((s) => s.replace(/\s+/g, '').toUpperCase()));
       const placePick = tiered.filter((v) => placeKeys.has(v.keyword.replace(/\s+/g, '').toUpperCase()));
-      pool = [...placePick, ...localPick, ...front, ...rest.filter((v) => v.tier !== 'extra'), ...rest.filter((v) => v.tier === 'extra')];
+      // 이 병원이 안 하는 것으로 보이는 시술(extra: 홈페이지 메뉴·대표키워드에 없는 업종 일반 시술)은 분석에 넣지 않음
+      //  (아래 "조회량 높은 키워드" 표에는 '홈페이지 메뉴에 없음'으로 보여 주고, 필요하면 "분석 추가"로 넣을 수 있음)
+      pool = [...placePick, ...localPick, ...front, ...rest.filter((v) => v.tier !== 'extra')];
       if (noRegion.length) notes.push(`지역 이름이 없는 대표키워드(${noRegion.join(', ')})는 전국 검색이라 분석에서 뺐습니다.`);
       if (offTopic) notes.push(`병원 진료과목과 관련 없는 연관 키워드 ${offTopic}개(다른 진료과·다른 병원 이름·다른 동네 등)는 뺐습니다. 꼭 보고 싶은 키워드는 "추가 키워드" 칸에 넣으세요.`);
       const placeSet = new Set(placeKeywords.map((s) => s.replace(/\s+/g, '').toUpperCase()));
