@@ -501,7 +501,26 @@ function isOtherClinicKeyword(keyword, localTop = [], myName = '') {
 //  검색 API(지역검색)는 순서가 실제 화면과 달라서(예: 광주지방흡입 → API는 비엘의원 3위, 실제 화면엔 없음) 화면 목록을 먼저 씀
 //  화면을 못 읽으면(요청 제한 등) null → 검색 API로 대신함
 const realLocalCache = new Map();
+// REAL_LOCAL_URL 이 있으면(예: 한국 서버) 화면 순위를 그 서버(Render)의 /api/real-local 에서 받아옴
+const REAL_LOCAL_URL = (process.env.REAL_LOCAL_URL || '').replace(/\/+$/, '');
 async function realLocal(keyword) {
+  const c = realLocalCache.get(keyword);
+  if (c && Date.now() - c.at < 3600e3) return c.v;
+  if (REAL_LOCAL_URL) {
+    try {
+      const r = await fetch(REAL_LOCAL_URL + '/api/real-local?q=' + encodeURIComponent(keyword), { signal: AbortSignal.timeout(40000) });
+      const d = r.ok ? await r.json() : null;
+      if (d && Array.isArray(d.items)) {
+        const v = { items: d.items.slice(0, 5).map((i) => ({ id: String(i.id), title: String(i.title || '') })), real: true };
+        realLocalCache.set(keyword, { v, at: Date.now() });
+        if (realLocalCache.size > 3000) realLocalCache.delete(realLocalCache.keys().next().value);
+        return v;
+      }
+    } catch (e) { console.log('화면 순위 중계 실패', keyword, e.message); }
+  }
+  return realLocalDirect(keyword);
+}
+async function realLocalDirect(keyword) {
   const c = realLocalCache.get(keyword);
   if (c && Date.now() - c.at < 3600e3) return c.v;
   const UA_M = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -1101,6 +1120,10 @@ async function guardedAnalyze(body, ip) {
   } finally { running--; }
 }
 
+const rlWin = { at: 0, n: 0 };
+// 중계 서버(Render 무료)는 15분 쉬면 잠들어서, 10분마다 깨워 둠
+if (REAL_LOCAL_URL) setInterval(() => { fetch(REAL_LOCAL_URL + '/healthz', { signal: AbortSignal.timeout(60000) }).catch(() => {}); }, 10 * 60e3).unref();
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/api/analyze') {
     let raw = '';
@@ -1114,6 +1137,17 @@ const server = http.createServer(async (req, res) => {
   }
   const pathname = req.url.split('?')[0];
   if (pathname === '/healthz') { res.setHeader('Content-Type', 'text/plain'); return res.end('ok'); }
+  // 한국 서버가 지도 화면 순위를 받아가는 곳 (키워드 하나 → 상위 5곳). 남용 막으려고 분당 횟수 제한
+  if (req.method === 'GET' && pathname === '/api/real-local') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const q = (new URL(req.url, 'http://x').searchParams.get('q') || '').trim();
+    const now = Date.now();
+    if (now - rlWin.at > 60e3) { rlWin.at = now; rlWin.n = 0; }
+    if (!q || q.length > 40) { res.statusCode = 400; return res.end('{"items":null}'); }
+    if (++rlWin.n > 120) { res.statusCode = 429; return res.end('{"items":null}'); }
+    const v = await realLocalDirect(q).catch(() => null);
+    return res.end(JSON.stringify({ items: v ? v.items : null }));
+  }
   if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
