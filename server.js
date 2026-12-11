@@ -104,15 +104,22 @@ async function searchVolumes(seeds) {
     if (!r.ok) throw Object.assign(new Error(`검색광고 API 오류 ${r.status}: ${(await r.text()).slice(0, 120)}`), { status: r.status });
     return (await r.json()).keywordList || [];
   };
-  for (let i = 0; i < clean.length; i += 5) {
+  const one = async (i) => {
     const hints = clean.slice(i, i + 5);
-    let list;
-    try { list = await call(hints); } catch (e) {
-      if (e.status !== 400 || hints.length === 1) { if (i === 0) throw e; continue; }
+    try { return await call(hints); } catch (e) {
+      if (e.status !== 400 || hints.length === 1) { if (i === 0) throw e; return []; }
       // 한 묶음에 받아주지 않는 키워드가 섞여 있으면 하나씩 다시 시도
-      list = [];
+      const list = [];
       for (const h of hints) { try { list.push(...(await call([h]))); } catch { /* 그 키워드만 건너뜀 */ } }
+      return list;
     }
+  };
+  // 5개씩 묶은 요청을 3묶음씩 동시에 보냄 (하나씩 보내면 서버가 멀리 있을 때 느림)
+  const starts = [];
+  for (let i = 0; i < clean.length; i += 5) starts.push(i);
+  const lists = [];
+  for (let g = 0; g < starts.length; g += 3) lists.push(...(await Promise.all(starts.slice(g, g + 3).map(one))));
+  for (const list of lists) {
     for (const k of list) {
       const key = String(k.relKeyword).replace(/\s+/g, '').toUpperCase();
       const pc = qc(k.monthlyPcQcCnt), mo = qc(k.monthlyMobileQcCnt);
@@ -158,9 +165,13 @@ const LEGACY = process.env.NAVER_API_MODE === 'legacy';
 const PAGE = 50;
 async function naver(kind, query, display, sort = 'sim') {
   if (display <= PAGE || kind === 'local') return naverPage(kind, query, Math.min(display, kind === 'local' ? 5 : PAGE), sort, 1);
-  const first = await naverPage(kind, query, PAGE, sort, 1);
+  // 1~50위와 51~100위를 동시에 받음 (결과가 50건 이하면 두 번째는 버림)
+  const [first, restTry] = await Promise.all([
+    naverPage(kind, query, PAGE, sort, 1),
+    naverPage(kind, query, Math.min(display - PAGE, PAGE), sort, PAGE + 1).catch(() => null),
+  ]);
   if (first.items.length < PAGE || first.total <= PAGE) return first;
-  const rest = await naverPage(kind, query, Math.min(display - PAGE, PAGE), sort, PAGE + 1);
+  const rest = restTry || await naverPage(kind, query, Math.min(display - PAGE, PAGE), sort, PAGE + 1);
   return { ...first, display: first.items.length + rest.items.length, items: [...first.items, ...rest.items] };
 }
 
@@ -816,11 +827,20 @@ async function analyze(body) {
       try { return { ...(await analyzeKeyword(k, name, myBlogs, region, addrKey)), ...extra }; }
       catch (e) { return { keyword: k, error: e.message, ...extra }; }
     };
-    for (const { keyword: k, src } of queue) {
-      if (results.length >= MAX_KW) break;
-      const r = await runOne(k, src);
-      if (!r.error && !protectedKeys.has(k.replace(/\s+/g, '').toUpperCase()) && isOtherClinicKeyword(k, r.localTop, name)) { skipped.push(k); continue; }
-      results.push(r);
+    // 키워드 여러 개를 동시에 분석 (하나씩 하면 서버가 멀리 있을 때 30초 넘게 걸림)
+    const PAR = Number(process.env.ANALYZE_PARALLEL || 4);
+    let qi = 0;
+    while (results.length < MAX_KW && qi < queue.length) {
+      const need = MAX_KW - results.length;
+      const batch = queue.slice(qi, qi + Math.min(PAR, need + 1));
+      qi += batch.length;
+      const outs = await Promise.all(batch.map(({ keyword: k, src }) => runOne(k, src)));
+      for (let j = 0; j < batch.length; j++) {
+        const k = batch[j].keyword, r = outs[j];
+        if (results.length >= MAX_KW) break;
+        if (!r.error && !protectedKeys.has(k.replace(/\s+/g, '').toUpperCase()) && isOtherClinicKeyword(k, r.localTop, name)) { skipped.push(k); continue; }
+        results.push(r);
+      }
     }
     if (volumes) results.sort((a, b) => (b.volume || 0) - (a.volume || 0));
     keywords.splice(0, keywords.length, ...results.map((r) => r.keyword));
