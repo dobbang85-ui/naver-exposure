@@ -46,6 +46,28 @@ async function getPage(url) {
   throw new Error('리다이렉트가 너무 많습니다: ' + url);
 }
 
+// 네이버 플레이스 페이지 가져오기
+//  - 같은 병원은 하루 동안 저장해 두고 다시 쓰기 (같은 페이지를 자주 부르면 네이버가 429로 잠시 막음)
+//  - 링크를 따라가며 이미 받은 플레이스 페이지가 있으면 그것을 씀 (요청 수 절반)
+//  - 429면 잠깐 쉬었다가 2번 더 시도, 그래도 안 되면 null
+const placeCache = new Map();
+const PLACE_CACHE_MS = 24 * 3600e3;
+const isPlaceHtml = (p) => p && p.status === 200 && /og:title/.test(p.html) && /"category"|keywordList|roadAddress/.test(p.html);
+async function getPlacePage(placeId, already) {
+  const c = placeCache.get(placeId);
+  if (c && Date.now() - c.at < PLACE_CACHE_MS) return c.pg;
+  let pg = already && /m\.place\.naver\.com/.test(already.finalUrl) && isPlaceHtml(already) ? already : null;
+  for (let i = 0; !pg && i < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1500 * i));
+    try { const p = await getPage(`https://m.place.naver.com/place/${placeId}/home`); if (isPlaceHtml(p)) pg = p; else if (p.status !== 429) break; } catch { /* 다시 시도 */ }
+  }
+  if (pg) {
+    placeCache.set(placeId, { pg: { html: pg.html, status: 200, finalUrl: pg.finalUrl, chain: pg.chain }, at: Date.now() });
+    if (placeCache.size > 500) placeCache.delete(placeCache.keys().next().value);
+  }
+  return pg;
+}
+
 // 주소 목록에서 네이버 플레이스 번호 찾기 (경로 /place/123, /hospital/123 또는 ?pinId=, ?id=)
 function findPlaceId(urls) {
   for (const u of urls) {
@@ -522,6 +544,7 @@ async function analyze(body) {
   const notBlogs = blogTokens.filter((s) => !s.startsWith('-') && !blogIdOf(s));
   if (notBlogs.length) notes.push(`"${notBlogs.join(', ')}"은(는) 네이버 블로그 주소가 아니라서 뺐습니다. 내 블로그 칸에는 blog.naver.com/아이디 형태로 넣어주세요.`);
 
+  let placeBlocked = false; // 네이버 플레이스가 429(요청 많음)로 막았는지
   let first;
   try { first = await getPage(input); } catch (e) {
     // https로 안 열리는 옛 홈페이지는 http로 다시 시도
@@ -583,7 +606,9 @@ async function analyze(body) {
     if (placeId) {
       // 플레이스 페이지에서 이름·업종·주소를 가져옵니다 (지도 앱 연결 페이지의 제목은 "네이버지도"라 쓸 수 없음)
       try {
-        const pg = await getPage(`https://m.place.naver.com/place/${placeId}/home`);
+        const pg = await getPlacePage(placeId, first);
+        if (!pg) placeBlocked = true;
+        if (!pg) throw new Error('플레이스 페이지 제한');
         if (!name) name = cleanPlaceTitle(meta(pg.html, 'og:title'));
         const category = jsonStr(pg.html, 'category');
         const addr = jsonStr(pg.html, 'roadAddress') || jsonStr(pg.html, 'address');
@@ -621,6 +646,28 @@ async function analyze(body) {
     if (!name && isNaver) name = cleanPlaceTitle(meta(first.html, 'og:title'));
     if (!placeId && isNaver) notes.push('플레이스 번호를 링크에서 찾지 못했습니다.');
   }
+  // 플레이스 페이지가 막혔어도 병원 이름을 알면 공식 지역검색으로 진료과·주소·홈페이지를 채움
+  if (placeBlocked && name && (!dept || !addrKey)) {
+    const core = norm(name).replace(/(의원|병원)$/, '');
+    for (const q of [...new Set([region ? `${region} ${name}` : '', name].filter(Boolean))]) {
+      try {
+        const m = (await naver('local', q, 5)).items.find((it) => norm(strip(it.title)).includes(core) && (!region || String(it.address || it.roadAddress || '').includes(region) || norm(cityFromAddress(it.roadAddress || it.address || '').city || '') === norm(region)));
+        if (!m) continue;
+        const cat = String(m.category || '').split('>').pop().trim();
+        if (!dept && cat && !/병원,의원|^병원$|^의원$/.test(cat)) dept = cat;
+        const ca1 = cityFromAddress(m.roadAddress || m.address || '');
+        if (!region && ca1.city) region = ca1.city;
+        district = district || ca1.district;
+        addrKey = addrKey || addrKeyOf(m.roadAddress || '');
+        dong = dong || (String(m.address || '').split(/\s+/).find((t) => /^[가-힣]{1,5}\d*(동|읍|면)$/.test(t) && t !== district) || '');
+        if (!hospitalXY && m.mapx) hospitalXY = [Number(m.mapx) / 1e7, Number(m.mapy) / 1e7];
+        if (!homepage && m.link && !/naver\.|instagram|blog/.test(m.link)) homepage = m.link;
+        notes.push('네이버 플레이스에 요청이 몰려 플레이스 정보 대신 지역검색 정보로 분석했습니다. 플레이스 대표키워드·등록 블로그는 이번 분석에 빠졌어요. 잠시 뒤 다시 분석하면 모두 반영됩니다.');
+        break;
+      } catch { /* 다음 검색어 */ }
+    }
+  }
+  if (!name && placeBlocked) throw new Error('지금 네이버 플레이스에 요청이 몰려 병원 정보를 잠시 가져오지 못했습니다. 1~2분 뒤 다시 시도해주세요. 급하면 "자세히 설정"에 병원 이름과 지역을 입력하면 바로 분석할 수 있어요.');
   if (!name) throw new Error('병원 이름을 자동으로 찾지 못했습니다. 병원 이름 칸에 직접 입력해주세요.');
   // 어느 지역 병원인지 모르면 같은 이름의 다른 지역 병원(예: 안산 한사랑병원)으로 잘못 분석되므로 멈추고 안내
   if (!region && !addrKey) {
