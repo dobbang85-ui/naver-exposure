@@ -308,8 +308,20 @@ const GENERIC = ['병원', '의원', '클리닉', '센터', '추천', '잘하는
 
 // ── 홈페이지 진료과목 읽기 ──
 // 홈페이지 첫 화면의 메뉴 글자 중 진료과·시술 이름처럼 보이는 것만 뽑음 (예: 인공관절클리닉, 지방흡입, 가슴성형)
+// 홈페이지 열기: 실패하면 http/https·www 바꿔서 다시 시도 (오래된 병원 홈페이지는 https 인증서가 틀리거나 느린 곳이 많음)
 async function fetchHomepage(url) {
-  const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36' }, signal: AbortSignal.timeout(12000) });
+  const u = new URL(url);
+  const host = u.hostname.replace(/^www\./, '');
+  const tries = [...new Set([url, `http://${host}${u.pathname}`, `http://www.${host}${u.pathname}`, `https://www.${host}${u.pathname}`])];
+  let last;
+  for (const t of tries) {
+    try { return await fetchHomepage1(t); } catch (e) { last = e; }
+  }
+  throw last;
+}
+async function fetchHomepage1(url) {
+  const r = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36', 'Accept-Language': 'ko-KR,ko' }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('홈페이지 응답 ' + r.status);
   const buf = Buffer.from(await r.arrayBuffer());
   let html = buf.toString('utf8');
   const cs = (html.match(/charset=["']?([\w-]+)/i) || [])[1] || '';
@@ -485,21 +497,72 @@ function isOtherClinicKeyword(keyword, localTop = [], myName = '') {
   });
 }
 
-async function analyzeKeyword(keyword, name, myBlogs = new Set(), region = '', addrKey = '') {
-  const [local, blog, blogRecent] = await Promise.allSettled([
+// 실제 네이버 모바일 검색 화면의 플레이스 목록 (광고 제외, 화면에 보이는 순서 그대로 상위 5곳)
+//  검색 API(지역검색)는 순서가 실제 화면과 달라서(예: 광주지방흡입 → API는 비엘의원 3위, 실제 화면엔 없음) 화면 목록을 먼저 씀
+//  화면을 못 읽으면(요청 제한 등) null → 검색 API로 대신함
+const realLocalCache = new Map();
+async function realLocal(keyword) {
+  const c = realLocalCache.get(keyword);
+  if (c && Date.now() - c.at < 3600e3) return c.v;
+  const UA_M = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+  for (let i = 0; i < 2; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1500));
+    try {
+      const r = await fetch('https://m.search.naver.com/search.naver?where=m&query=' + encodeURIComponent(keyword), { headers: { 'User-Agent': UA_M, 'Accept-Language': 'ko-KR,ko' }, signal: AbortSignal.timeout(12000) });
+      if (r.status === 429) continue;
+      if (!r.ok) return null;
+      const t = await r.text();
+      if (!t.includes('__APOLLO_STATE__')) return null;
+      // 플레이스 목록: "items":[{"__ref":"PlaceListBusinessesItem:123"}, …] (업종마다 이름이 조금 다름, 필터·광고 목록은 제외)
+      let list = null;
+      for (const m of t.matchAll(/"items":\[((?:\{"__ref":"(\w+):(\d+)"\},?)+)\]/g)) {
+        if (/Filter|Ad/i.test(m[2])) continue;
+        list = [...m[1].matchAll(/"__ref":"(\w+):(\d+)"/g)].map((x) => ({ type: x[1], id: x[2] }));
+        break;
+      }
+      const items = (list || []).slice(0, 5).map(({ type, id }) => {
+        const mm = t.match(new RegExp('"' + type + ':' + id + '":\\{"__typename":"\\w+","id":"' + id + '","name":"((?:[^"\\\\]|\\\\.)*)"'));
+        let nm = mm ? mm[1] : '';
+        try { nm = JSON.parse('"' + nm + '"'); } catch { /* 그대로 */ }
+        return { id, title: strip(nm) };
+      });
+      const v = { items, real: true };
+      realLocalCache.set(keyword, { v, at: Date.now() });
+      if (realLocalCache.size > 3000) realLocalCache.delete(realLocalCache.keys().next().value);
+      return v;
+    } catch { /* 다시 시도 */ }
+  }
+  return null;
+}
+
+async function analyzeKeyword(keyword, name, myBlogs = new Set(), region = '', addrKey = '', placeId = null) {
+  const [local, blog, blogRecent, real] = await Promise.allSettled([
     naver('local', keyword, 5),
     naver('blog', keyword, 100),
     // 내 블로그가 이 키워드로 최근에 글을 썼는지 (최신순 100건)
     myBlogs.size ? naver('blog', keyword, 100, 'date') : Promise.resolve({ items: [] }),
+    realLocal(keyword),
   ]);
-  if (local.status === 'rejected') throw local.reason;
   const isMine = nameMatcher(name);
   const n = norm(name);
-  // 지도 순위: 플레이스 주소를 알면 주소(도로명+번호)까지 같아야 내 병원 (다른 지역 동명 병원 제외)
-  const sameAddr = (i) => !addrKey || norm(i.roadAddress || i.address || '').includes(norm(addrKey));
-  const li0 = local.value.items.findIndex((i) => norm(i.title) === n && sameAddr(i));
-  const li = li0 >= 0 ? li0 : local.value.items.findIndex((i) => isMine(i.title) && sameAddr(i));
-  const localRank = li < 0 ? null : li + 1;
+  const rl = real.status === 'fulfilled' ? real.value : null;
+  let localRank, localTop, localSource;
+  if (rl) {
+    // 실제 화면 목록: 플레이스 번호가 같으면 내 병원 (번호를 모르면 이름으로)
+    const li = rl.items.findIndex((i) => (placeId ? i.id === String(placeId) : norm(i.title) === n || isMine(i.title)));
+    localRank = li < 0 ? null : li + 1;
+    localTop = rl.items.map((i) => i.title);
+    localSource = '실제 검색 화면';
+  } else {
+    if (local.status === 'rejected') throw local.reason;
+    // 지도 순위: 플레이스 주소를 알면 주소(도로명+번호)까지 같아야 내 병원 (다른 지역 동명 병원 제외)
+    const sameAddr = (i) => !addrKey || norm(i.roadAddress || i.address || '').includes(norm(addrKey));
+    const li0 = local.value.items.findIndex((i) => norm(i.title) === n && sameAddr(i));
+    const li = li0 >= 0 ? li0 : local.value.items.findIndex((i) => isMine(i.title) && sameAddr(i));
+    localRank = li < 0 ? null : li + 1;
+    localTop = local.value.items.map((i) => strip(i.title));
+    localSource = '검색 API';
+  }
   // 블로그: ① 내 블로그(병원이 운영하는 블로그) 글의 순위 ② 다른 블로그의 병원 언급 글(후기·체험단 등) 순위
   const isOwnPost = (_t, it) => myBlogs.has(blogIdOf(it.link)) || myBlogs.has(blogIdOf(it.bloggerlink));
   const blogR = blog.status === 'fulfilled'
@@ -535,7 +598,8 @@ async function analyzeKeyword(keyword, name, myBlogs = new Set(), region = '', a
     keyword,
     score: Math.round((got / max) * 100),
     localRank,
-    localTop: local.value.items.map((i) => strip(i.title)),
+    localTop,
+    localSource,
     blog: blogR,
     blogCandidates: candidates,
   };
@@ -723,7 +787,8 @@ async function analyze(body) {
   // 홈페이지 메뉴에서 진료과목 읽기 → "지역+진료과목"(예: 광주인공관절, 광주지방흡입)을 씨앗 키워드로
   let treatments = [];
   if (homepage) {
-    try { treatments = extractTreatments(await fetchHomepage(homepage)); } catch { /* 홈페이지 열기 실패는 무시 */ }
+    let hpErr = null;
+    try { treatments = extractTreatments(await fetchHomepage(homepage)); } catch (e) { hpErr = e; console.log('홈페이지 열기 실패', hostOf(homepage), e.cause ? e.cause.code || e.cause.message : e.message); }
     // 병원 이름 메뉴(빛고을여성병원 → 광주빛고을여성병원)와 진료가 아닌 메뉴(문화센터·분만철학 등)는 뺌
     const nameCore = norm(name).replace(/(병원|의원|한의원|치과)$/, '');
     treatments = treatments.filter((t) => {
@@ -732,6 +797,7 @@ async function analyze(body) {
       return !(nameCore.length >= 2 && (c.includes(nameCore) || (c.length >= 3 && nameCore.includes(c)))) && !/(문화센터|철학|방법|소개|안내|오시는길|인사말)$/.test(l) && !/^(문화|철학|방법|소개|안내)$/.test(c);
     });
     if (treatments.length) notes.push(`홈페이지(${hostOf(homepage)})에서 진료과목 ${treatments.length}개를 찾아, 이 진료과목 위주로 키워드를 골랐습니다.`);
+    else if (hpErr) notes.push(`홈페이지(${hostOf(homepage)})를 지금 열 수 없어 진료과목 메뉴를 읽지 못했습니다. 플레이스 대표키워드와 업종(${dept || '미확인'}) 기준으로 골랐어요. 잠시 뒤 다시 분석해 보세요.`);
     else notes.push(`홈페이지(${hostOf(homepage)})에서 진료과목 메뉴를 찾지 못해 플레이스 업종(${dept || '미확인'}) 기준으로 골랐습니다.`);
   }
   const treatSeeds = region ? treatments.map((t) => region + t.core) : [];
@@ -910,7 +976,7 @@ async function analyze(body) {
     const runOne = async (k, src) => {
       const vol = volumes ? volumes[k.replace(/\s+/g, '').toUpperCase()] : null;
       const extra = { src, volume: vol ? vol.total : null, volumePc: vol ? vol.pc : null, volumeMobile: vol ? vol.mobile : null };
-      try { return { ...(await analyzeKeyword(k, name, myBlogs, region, addrKey)), ...extra }; }
+      try { return { ...(await analyzeKeyword(k, name, myBlogs, region, addrKey, placeId)), ...extra }; }
       catch (e) { return { keyword: k, error: e.message, ...extra }; }
     };
     // 키워드 여러 개를 동시에 분석 (하나씩 하면 서버가 멀리 있을 때 30초 넘게 걸림)

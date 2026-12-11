@@ -276,10 +276,10 @@ function render(d) {
       const mapLink = '<div class="small"><a href="https://map.naver.com/p/search/' + encodeURIComponent(r.keyword) + '" target="_blank" rel="noopener"><span class="ml-full">네이버 지도에서 보기 ↗</span><span class="ml-short">지도 ↗</span></a></div>';
       const map = (r.localRank
         ? '<span class="rank ' + (r.localRank <= 3 ? 'good' : 'mid') + '">' + r.localRank + '위</span>'
-        : '<span class="rank none">5위 밖</span><div class="muted small hide-m">1~3위: ' + esc(r.localTop.slice(0, 3).join(', ')) + '</div>') + mapLink;
+        : '<span class="rank none">5위 밖</span><div class="muted small hide-m">1~3위: ' + esc(r.localTop.slice(0, 3).join(', ')) + '</div>') + (r.localSource === '검색 API' ? '<div class="muted small">API 기준</div>' : '') + mapLink;
       h += '<tr>' + kwCell + '<td class="c-map" data-label="지도 순위 (상위 5곳)">' + map + '</td><td class="c-blog" data-label="내 블로그 순위 (상위 100건)">' + blogCell(r.blog) + '</td><td class="c-score" data-label="점수"><b>' + r.score + '</b></td></tr>';
     });
-    h += '</tbody></table></div><p class="muted small">지도 순위는 네이버 검색 API(지역검색)가 주는 상위 5곳 기준이라, 6위부터는 "5위 밖"으로 나옵니다. 앱 화면 순위와 다를 수 있습니다. 내 블로그 순위는 정확도순 블로그 검색 결과 100건 안에서 내 블로그 글이 처음 나오는 순위입니다. 점수는 지도 50 + 블로그 50점입니다.</p></div>';
+    h += '</tbody></table></div><p class="muted small">지도 순위는 네이버 모바일 검색 화면의 플레이스 목록(광고 제외) 상위 5곳 기준이라, 6위부터는 "5위 밖"으로 나옵니다. 화면을 읽지 못한 키워드는 검색 API 기준으로 표시하고 "API 기준"이라고 적습니다. 내 위치·로그인 상태에 따라 실제 화면과 조금 다를 수 있습니다. 내 블로그 순위는 정확도순 블로그 검색 결과 100건 안에서 내 블로그 글이 처음 나오는 순위입니다. 점수는 지도 50 + 블로그 50점입니다.</p></div>';
   }
 
   // 조회량 높은 키워드 목록 (검색광고 API 연관 키워드, 지역명 포함)
