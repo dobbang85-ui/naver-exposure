@@ -712,7 +712,8 @@ async function analyze(body) {
       return region + k.replace(/\s+/g, '');
     }))];
   }
-  const MAX_KW = Number(process.env.MAX_KEYWORDS || 15); // 분석 키워드 수
+  // 분석 키워드 수: 자동으로 고르는 15개 + 사용자가 직접 추가한 키워드 (최대 30개)
+  const MAX_KW = Math.min(30, Number(process.env.MAX_KEYWORDS || 15) + String(body.keywords || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean).length);
   const kw = new Map(); // 공백 제거한 형태로 중복 제거
   // 사용자가 "빼기"로 뺀 키워드 (자동으로 들어간 키워드도 분석에서 뺌, 빈자리는 다음 키워드로 채움)
   const excludeKeys = new Set(String(body.exclude || '').split(/[,\n]/).map((s) => s.replace(/\s+/g, '').toUpperCase()).filter(Boolean));

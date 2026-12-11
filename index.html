@@ -50,7 +50,8 @@ a.call:hover{background:var(--pri-dark)}
 .treat{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--pri-soft);color:var(--pri-dark);font-size:13px;font-weight:600}
 .show-m{display:none}.ml-short{display:none}
-.rtable td.c-vol{white-space:nowrap}
+.rtable td.c-vol,.stable td:nth-child(3){white-space:nowrap}
+.stable td:last-child{width:72px;white-space:nowrap}
 /* 휴대폰: 표를 옆으로 밀지 않게 키워드마다 카드처럼 쌓음 */
 @media (max-width:640px){
   .hero .in{padding:24px 16px 64px}.hero h1{font-size:24px}.hero p{font-size:14px}
@@ -101,7 +102,9 @@ label.rmchk input{width:16px;height:16px;min-height:0;margin:0;padding:0;cursor:
 .rmbar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#FFF6E5;border:1px solid #F0D9A8;border-radius:8px;padding:8px 12px;margin-bottom:10px}
 .rmbar[hidden]{display:none}
 .rmbar .rmgo{background:var(--bad);border-color:var(--bad);color:#fff;margin-left:auto}
-.rmbar .rmclear{background:#fff;color:var(--sub);border:1px solid var(--line)}
+.addbar{background:var(--pri-soft);border-color:#BFE6CD}
+.rmbar .addgo{margin-left:auto}
+.rmbar .rmclear,.rmbar .addclear{background:#fff;color:var(--sub);border:1px solid var(--line)}
 .rank{display:inline-block;font-weight:700;padding:2px 8px;border-radius:6px}
 .rank.good{background:#E3F4EA;color:var(--ok)}.rank.mid{background:#EAF1FC;color:#13448F}
 .rank.low{background:#F3F5F8;color:var(--ink)}.rank.none{background:#FBEFE8;color:var(--bad);font-weight:600}
@@ -169,11 +172,13 @@ function addBlog(id) {
 }
 const listOf = (el) => el.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 const sameKw = (a, b) => a.replace(/\s+/g, '').toUpperCase() === b.replace(/\s+/g, '').toUpperCase();
-function addKeyword(k) {
+function addKeywords(list) {
+  if (!list.length) return;
   const cur = listOf(keywords);
-  if (!cur.some((x) => sameKw(x, k))) cur.push(k);
+  list.forEach((k) => { if (!cur.some((x) => sameKw(x, k))) cur.push(k); });
   keywords.value = cur.join(', ');
-  exclude.value = listOf(exclude).filter((x) => !sameKw(x, k)).join(', '); // 뺐던 키워드를 다시 넣는 경우
+  exclude.value = listOf(exclude).filter((x) => !list.some((k) => sameKw(x, k))).join(', '); // 뺐던 키워드를 다시 넣는 경우
+  document.querySelector('details.more').open = true;
   document.getElementById('f').requestSubmit();
 }
 // 분석 결과에서 키워드 빼기 → "뺄 키워드"에 넣고 다시 분석 (빈자리는 다음 키워드로 채움)
@@ -261,7 +266,7 @@ function render(d) {
   h += '</div>';
 
   if (d.results) {
-    h += '<div class="card"><h2>키워드별 순위</h2>' + (d.hasVolume ? '<p class="muted small">월간 조회량이 높은 순서입니다. 분석에서 뺄 키워드는 체크한 뒤 "선택한 키워드 빼기"를 누르세요.</p>' : '') + '<div class="rmbar" hidden><span><b class="rmcount">0</b>개 선택</span><button type="button" class="mini rmgo">선택한 키워드 빼고 다시 분석</button><button type="button" class="mini rmclear">선택 취소</button></div><div class="scroll"><table class="rtable"><thead><tr><th>키워드</th><th>월간 조회량<br><span class="muted">(PC+모바일)</span></th><th>지도 순위<br><span class="muted">(상위 5곳)</span></th><th>' + (d.myBlogs && d.myBlogs.length ? '내 블로그 순위' : '블로그 순위<br><span class="muted">(병원 언급 글)</span>') + '<br><span class="muted">(상위 100건)</span></th><th>점수</th></tr></thead><tbody>';
+    h += '<div class="card"><h2>키워드별 순위</h2>' + (d.hasVolume ? '<p class="muted small">월간 조회량이 높은 순서입니다. 분석에서 뺄 키워드는 체크한 뒤 "선택한 키워드 빼기"를 누르세요.</p>' : '') + '<div class="rmbar" hidden><span><b class="rmcount">0</b>개 선택</span><button type="button" class="mini rmgo">선택한 키워드 빼기</button><button type="button" class="mini rmclear">선택 취소</button></div><div class="scroll"><table class="rtable"><thead><tr><th>키워드</th><th>월간 조회량<br><span class="muted">(PC+모바일)</span></th><th>지도 순위<br><span class="muted">(상위 5곳)</span></th><th>' + (d.myBlogs && d.myBlogs.length ? '내 블로그 순위' : '블로그 순위<br><span class="muted">(병원 언급 글)</span>') + '<br><span class="muted">(상위 100건)</span></th><th>점수</th></tr></thead><tbody>';
     d.results.forEach((r) => {
       const vol = r.volume != null
         ? '<b>' + n(r.volume) + '</b><div class="muted small">PC ' + n(r.volumePc) + '</div><div class="muted small">모바일 ' + n(r.volumeMobile) + '</div>'
@@ -281,18 +286,26 @@ function render(d) {
   if (d.suggestions && d.suggestions.length) {
     const analyzed = new Set((d.keywords || []).map((k) => k.replace(/\s+/g, '').toUpperCase()));
     const removed = new Set((d.excluded || []).map((k) => k.replace(/\s+/g, '').toUpperCase()));
-    h += '<div class="card"><h2>조회량 높은 키워드</h2><p class="muted small">' + esc(d.region || '') + ' 지역 연관 키워드를 월간 조회량 순으로 보여줍니다. "분석 추가"를 누르면 그 키워드까지 넣어 다시 분석합니다.</p><div class="scroll"><table class="stable"><thead><tr><th class="hide-m">#</th><th>키워드</th><th>월간 조회량</th><th class="hide-m">PC</th><th class="hide-m">모바일</th><th></th></tr></thead><tbody>';
+    h += '<div class="card"><h2>조회량 높은 키워드</h2><p class="muted small">' + esc(d.region || '') + ' 지역 연관 키워드를 월간 조회량 순으로 보여줍니다. 분석에 넣을 키워드를 체크한 뒤 "선택한 키워드 추가"를 누르세요.</p><div class="rmbar addbar" hidden><span><b class="addcount">0</b>개 선택</span><button type="button" class="mini addgo">선택한 키워드 추가</button><button type="button" class="mini addclear">선택 취소</button></div><div class="scroll"><table class="stable"><thead><tr><th class="hide-m">#</th><th>키워드</th><th>월간 조회량</th><th class="hide-m">PC</th><th class="hide-m">모바일</th><th></th></tr></thead><tbody>';
     d.suggestions.forEach((s, i) => {
       const done = analyzed.has(s.keyword.replace(/\s+/g, '').toUpperCase());
-      h += '<tr><td class="muted hide-m">' + (i + 1) + '</td><td><b>' + esc(s.keyword) + '</b><div class="muted small">' + esc(s.src) + '</div></td><td><b>' + n(s.total) + '</b><div class="muted small show-m">PC ' + n(s.pc) + ' · 모바일 ' + n(s.mobile) + '</div></td><td class="hide-m">' + n(s.pc) + '</td><td class="hide-m">' + n(s.mobile) + '</td><td>' + (done ? '<span class="muted small">분석함</span>' : '<button type="button" class="mini" data-kw="' + esc(s.keyword) + '">' + (removed.has(s.keyword.replace(/\s+/g, '').toUpperCase()) ? '다시 넣기' : '분석 추가') + '</button>') + '</td></tr>';
+      h += '<tr><td class="muted hide-m">' + (i + 1) + '</td><td><b>' + esc(s.keyword) + '</b><div class="muted small">' + esc(s.src) + '</div></td><td><b>' + n(s.total) + '</b><div class="muted small show-m">PC ' + n(s.pc) + '</div><div class="muted small show-m">모바일 ' + n(s.mobile) + '</div></td><td class="hide-m">' + n(s.pc) + '</td><td class="hide-m">' + n(s.mobile) + '</td><td>' + (done ? '<span class="muted small">분석함</span>' : '<label class="rmchk addchk"><input type="checkbox" data-kw="' + esc(s.keyword) + '">' + (removed.has(s.keyword.replace(/\s+/g, '').toUpperCase()) ? '다시 넣기' : '추가') + '</label>') + '</td></tr>';
     });
     h += '</tbody></table></div></div>';
   }
   out.innerHTML = h;
   out.querySelectorAll('button[data-blog]').forEach((b) => b.addEventListener('click', () => addBlog(b.dataset.blog)));
-  out.querySelectorAll('button[data-kw]').forEach((b) => b.addEventListener('click', () => addKeyword(b.dataset.kw)));
+  // 체크한 키워드를 한 번에 추가
+  const abar = out.querySelector('.addbar');
+  const achecks = [...out.querySelectorAll('input[data-kw]')];
+  const aupd = () => { const c = achecks.filter((x) => x.checked).length; if (abar) { abar.hidden = !c; abar.querySelector('.addcount').textContent = c; } };
+  achecks.forEach((x) => x.addEventListener('change', aupd));
+  if (abar) {
+    abar.querySelector('.addgo').addEventListener('click', () => addKeywords(achecks.filter((x) => x.checked).map((x) => x.dataset.kw)));
+    abar.querySelector('.addclear').addEventListener('click', () => { achecks.forEach((x) => { x.checked = false; }); aupd(); });
+  }
   // 체크한 키워드를 한 번에 빼기
-  const bar = out.querySelector('.rmbar');
+  const bar = out.querySelector('.rmbar:not(.addbar)');
   const checks = [...out.querySelectorAll('input[data-rm]')];
   const upd = () => { const c = checks.filter((x) => x.checked).length; if (bar) { bar.hidden = !c; bar.querySelector('.rmcount').textContent = c; } };
   checks.forEach((x) => x.addEventListener('change', upd));
