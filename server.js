@@ -786,6 +786,7 @@ async function analyze(body) {
   userKw.forEach((k) => add(k, '직접 입력'));
   // 홈페이지 메뉴에서 진료과목 읽기 → "지역+진료과목"(예: 광주인공관절, 광주지방흡입)을 씨앗 키워드로
   let treatments = [];
+  let homepageCheck = null;
   if (homepage) {
     let hpErr = null;
     try { treatments = extractTreatments(await fetchHomepage(homepage)); } catch (e) { hpErr = e; console.log('홈페이지 열기 실패', hostOf(homepage), e.cause ? e.cause.code || e.cause.message : e.message); }
@@ -796,6 +797,23 @@ async function analyze(body) {
       const l = norm(t.label || t.core || '');
       return !(nameCore.length >= 2 && (c.includes(nameCore) || (c.length >= 3 && nameCore.includes(c)))) && !/(문화센터|철학|방법|소개|안내|오시는길|인사말)$/.test(l) && !/^(문화|철학|방법|소개|안내)$/.test(c);
     });
+    // 메뉴를 못 읽었을 때 서버가 실제로 받은 화면 정보 남기기 (해외 접속 차단 등 원인 확인용, 화면에는 안 보임)
+    if (!treatments.length) {
+      try {
+        const r = await fetch(homepage, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36', 'Accept-Language': 'ko-KR,ko' }, signal: AbortSignal.timeout(15000) });
+        const buf = Buffer.from(await r.arrayBuffer());
+        let html = buf.toString('utf8');
+        if (/charset=["']?(euc-kr|ks_c_5601|cp949)/i.test(html)) html = new TextDecoder('euc-kr').decode(buf);
+        homepageCheck = {
+          url: homepage, status: r.status, finalUrl: r.url, bytes: buf.length,
+          title: ((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim().slice(0, 100),
+          links: (html.match(/<a\b/gi) || []).length,
+          text: html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400),
+          headStart: html.slice(0, 300),
+        };
+      } catch (e) { homepageCheck = { url: homepage, error: e.cause ? e.cause.code || e.cause.message : e.message }; }
+      if (hpErr) homepageCheck.firstError = hpErr.cause ? hpErr.cause.code || hpErr.cause.message : hpErr.message;
+    }
     if (treatments.length) notes.push(`홈페이지(${hostOf(homepage)})에서 진료과목 ${treatments.length}개를 찾아, 이 진료과목 위주로 키워드를 골랐습니다.`);
     else if (hpErr) notes.push(`홈페이지(${hostOf(homepage)})를 지금 열 수 없어 진료과목 메뉴를 읽지 못했습니다. 플레이스 대표키워드와 업종(${dept || '미확인'}) 기준으로 골랐어요. 잠시 뒤 다시 분석해 보세요.`);
     else notes.push(`홈페이지(${hostOf(homepage)})에서 진료과목 메뉴를 찾지 못해 플레이스 업종(${dept || '미확인'}) 기준으로 골랐습니다.`);
@@ -1037,6 +1055,7 @@ async function analyze(body) {
   const excludedList = String(body.exclude || '').split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   if (excludedList.length) notes.push(`직접 뺀 키워드(${excludedList.join(', ')})는 분석하지 않고, 빈자리는 다음으로 조회량 높은 키워드로 채웠습니다.`);
   return {
+    homepageCheck,
     excluded: excludedList,
     name, placeId, region, dept, notes, keywords, placeKeywords, summary, myBlogs: [...myBlogs], blogCandidates,
     hasVolume: !!volumes, suggestions, homepage, treatments: treatments.map((t) => t.label), areas: [district, dong].filter(Boolean),
